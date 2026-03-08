@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planning Tapori - Multi-Support</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --ruk-bg: #e3f2fd; --ruk-border: #2196f3;
+            --buh-bg: #e8f5e9; --buh-border: #4caf50;
+            --camp-bg: #fff3e0; --camp-border: #ff9800;
+            --dark: #2c3e50;
+        }
+
+        body { 
+            font-family: 'Segoe UI', system-ui, sans-serif; 
+            margin: 0; padding: 0; background: #eceff1; color: #333; 
+            font-size: 13px; line-height: 1.4;
+        }
+
+        /* Header Adaptatif */
+        header { 
+            background: var(--dark); color: white; padding: 10px 15px; 
+            position: sticky; top: 0; z-index: 1000; 
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        }
+        
+        header h1 { font-size: 1rem; margin: 0; flex: 1; }
+        .controls { display: flex; gap: 5px; }
+
+        button { 
+            padding: 6px 10px; border: none; border-radius: 4px; 
+            cursor: pointer; font-weight: bold; font-size: 0.75rem;
+            white-space: nowrap;
+        }
+        .btn-img { background: #e67e22; color: white; }
+        .btn-pdf { background: #e74c3c; color: white; }
+        .btn-regen { background: #546e7a; color: white; }
+
+        /* Conteneur de capture et scroll */
+        .main-container {
+            padding: 10px;
+            max-width: 100vw;
+            overflow: hidden;
+        }
+
+        .scroll-wrapper {
+            background: white;
+            border-radius: 8px;
+            overflow-x: auto; /* Scroll horizontal sur mobile */
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: relative;
+        }
+
+        table { border-collapse: collapse; min-width: 2000px; width: 100%; }
+        
+        th, td { border: 1px solid #ddd; padding: 6px 4px; text-align: center; }
+
+        /* Colonne Nom Fixe (Sticky) */
+        .animator-col { 
+            position: sticky; 
+            left: 0; 
+            background: #f8f9fa; 
+            z-index: 10; 
+            min-width: 160px; 
+            text-align: left; 
+            padding-left: 10px;
+            font-weight: bold;
+            border-right: 3px solid #ccc;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+        }
+
+        .date-header { 
+            background: #333; color: white; font-size: 0.9rem; 
+            position: sticky; top: 0; z-index: 20;
+        }
+
+        /* Indicateurs de lieux */
+        .th-ruk { background: var(--ruk-bg); font-size: 0.8rem; }
+        .th-buh { background: var(--buh-bg); font-size: 0.8rem; }
+        .th-camp { background: var(--camp-bg); font-size: 0.8rem; }
+
+        /* Cellules actives */
+        .active-cell.R { background-color: var(--ruk-bg); border: 1.5px solid var(--ruk-border); }
+        .active-cell.B { background-color: var(--buh-bg); border: 1.5px solid var(--buh-border); }
+        .active-cell.C { background-color: var(--camp-bg); border: 1.5px solid var(--camp-border); }
+        
+        .sec-tag { 
+            background: #d35400; color: white; 
+            border-radius: 3px; padding: 1px 3px; 
+            font-size: 0.7rem; display: block; margin-top: 2px;
+        }
+
+        input[type="checkbox"] { transform: scale(1.2); cursor: pointer; }
+
+        /* Mobile Adjustments */
+        @media (max-width: 600px) {
+            header { flex-direction: column; gap: 8px; text-align: center; }
+            .animator-col { min-width: 120px; font-size: 0.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Tapori Kadurutu : Planning 6 Mois</h1>
+    <div class="controls">
+        <button class="btn-img" onclick="downloadImage()">📷 Image</button>
+        <button class="btn-pdf" onclick="downloadPDF()">📄 PDF</button>
+        <button class="btn-regen" onclick="location.reload()">🔄 Reset</button>
+    </div>
+</header>
+
+<div class="main-container">
+    <div class="scroll-wrapper" id="capture-area">
+        <table id="planningTable">
+            <thead>
+                <tr id="row-dates"></tr>
+                <tr id="row-places"></tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+    <p style="font-size: 0.8rem; color: #666; margin-top: 10px;">
+        💡 <b>Astuce Mobile :</b> Faites glisser le tableau vers la droite pour voir toutes les dates. Les noms restent fixés à gauche.
+    </p>
+</div>
+
+<script>
+    const TEAMS = {
+        RUK: ["Cicéron", "Grady", "Moses Baf", "Moïse Baf Nguba", "Joyeux", "Nana", "Arsène", "Nadège", "Obed Aganze", "Exaucé Jacob", "Christine"],
+        BUH: ["Ciku Cib", "Cito Cib", "Mana", "Daniel Al", "David Al", "Vainqueur", "Exaucé", "Elvis", "Josline", "Lydie", "Christine Buh", "Julien Ambika"],
+        CAMP: ["Ingrid", "Shekinah", "Junior", "Josué", "MERMOZ"]
+    };
+
+    const WEEKS_COUNT = 26; 
+
+    function generateSchedule() {
+        const rowDates = document.getElementById('row-dates');
+        const rowPlaces = document.getElementById('row-places');
+        const tbody = document.getElementById('tableBody');
+
+        // Initialisation Dates
+        let datesArr = [];
+        let cursorDate = new Date(2026, 2, 14); 
+        for (let i = 0; i < WEEKS_COUNT; i++) {
+            datesArr.push(`${String(cursorDate.getDate()).padStart(2,'0')}/${String(cursorDate.getMonth()+1).padStart(2,'0')}`);
+            cursorDate.setDate(cursorDate.getDate() + 7);
+        }
+
+        // Headers
+        rowDates.innerHTML = '<th class="animator-col">DATES</th>';
+        rowPlaces.innerHTML = '<th class="animator-col">ANIMATEURS</th>';
+        datesArr.forEach(d => {
+            rowDates.innerHTML += `<th colspan="3" class="date-header">${d}</th>`;
+            rowPlaces.innerHTML += `<th class="th-ruk">R</th><th class="th-buh">B</th><th class="th-camp">C</th>`;
+        });
+
+        // Logique Affectation
+        let assignments = {};
+        let secretaries = {};
+        const allNames = [...TEAMS.RUK, ...TEAMS.BUH, ...TEAMS.CAMP];
+        allNames.forEach(n => {
+            assignments[n] = new Array(WEEKS_COUNT).fill(null);
+            secretaries[n] = new Array(WEEKS_COUNT).fill(false);
+        });
+
+        let idxR = 0, idxB = 0, idxC = 0;
+        for (let w = 0; w < WEEKS_COUNT; w++) {
+            // Camp Site
+            let cL = TEAMS.CAMP[idxC % TEAMS.CAMP.length]; idxC++;
+            let rV_C = TEAMS.RUK[idxR % TEAMS.RUK.length]; idxR++;
+            let bV_C = TEAMS.BUH[idxB % TEAMS.BUH.length]; idxB++;
+            [cL, rV_C, bV_C].forEach(n => assignments[n][w] = 'C');
+            secretaries[cL][w] = true;
+
+            // Ruk Site
+            let rL1 = TEAMS.RUK[idxR % TEAMS.RUK.length]; idxR++;
+            let rL2 = TEAMS.RUK[idxR % TEAMS.RUK.length]; idxR++;
+            let bV_R = TEAMS.BUH[idxB % TEAMS.BUH.length]; idxB++;
+            [rL1, rL2, bV_R].forEach(n => assignments[n][w] = 'R');
+            secretaries[rL1][w] = true;
+
+            // Buh Site
+            let bL1 = TEAMS.BUH[idxB % TEAMS.BUH.length]; idxB++;
+            let bL2 = TEAMS.BUH[idxB % TEAMS.BUH.length]; idxB++;
+            let rV_B = TEAMS.RUK[idxR % TEAMS.RUK.length]; idxR++;
+            [bL1, bL2, rV_B].forEach(n => assignments[n][w] = 'B');
+            secretaries[bL1][w] = true;
+        }
+
+        // Rendu
+        const renderGroup = (list, groupLabel) => {
+            list.forEach(name => {
+                let tr = document.createElement('tr');
+                tr.innerHTML = `<td class="animator-col">${name} <br><small style="font-weight:normal; color:#666">(${groupLabel})</small></td>`;
+                for (let w = 0; w < WEEKS_COUNT; w++) {
+                    ['R', 'B', 'C'].forEach(loc => {
+                        let isOk = assignments[name][w] === loc;
+                        let isS = secretaries[name][w] && isOk;
+                        let td = document.createElement('td');
+                        if (isOk) td.className = `active-cell ${loc}`;
+                        td.innerHTML = `<input type="checkbox" ${isOk ? 'checked' : ''}>${isS ? '<span class="sec-tag">SEC</span>' : ''}`;
+                        tr.appendChild(td);
+                    });
+                }
+                tbody.appendChild(tr);
+            });
+        };
+
+        renderGroup(TEAMS.RUK, 'RUK');
+        renderGroup(TEAMS.BUH, 'BUH');
+        renderGroup(TEAMS.CAMP, 'CAMP');
+    }
+
+    // Exports
+    async function downloadImage() {
+        const el = document.getElementById("capture-area");
+        const canvas = await html2canvas(el, { scale: 1.2, scrollX: 0, scrollY: 0 });
+        const link = document.createElement('a');
+        link.download = 'planning_tapori_complet.png';
+        link.href = canvas.toDataURL();
+        link.click();
+    }
+
+    async function downloadPDF() {
+        const { jsPDF } = window.jspdf;
+        const el = document.getElementById("capture-area");
+        const canvas = await html2canvas(el, { scale: 1.2 });
+        const img = canvas.toDataURL('image/png');
+        const pdf = new jsPDF('l', 'mm', [canvas.width * 0.2645, canvas.height * 0.2645]);
+        pdf.addImage(img, 'PNG', 0, 0);
+        pdf.save('planning_tapori.pdf');
+    }
+
+    window.onload = generateSchedule;
+</script>
+</body>
+</html>
